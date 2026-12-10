@@ -1,0 +1,62 @@
+name: Publish verified test packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build tweak packages run ID
+        required: true
+        default: "48480906576"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Verify source build
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPOSITORY/actions/runs/$RUN_ID" > /tmp/build.json
+          test "$(jq -r .conclusion /tmp/build.json)" = success
+          test "$(jq -r .path /tmp/build.json)" = .github/workflows/build.yml
+          printf 'BUILD_SHA=%s\n' "$(jq -r .head_sha /tmp/build.json)" >> "$GITHUB_ENV"
+
+      - name: Download both built package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: LockScreenBG-*-packages
+          path: dist
+
+      - name: Inspect and name packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          for scheme in rootless roothide; do
+            mapfile -t files < <(find "dist/LockScreenBG-$scheme-packages" -name '*.deb' -type f)
+            test "${#files[@]}" -eq 1
+            cp "${files[0]}" "release/LockScreenBG-3.0.0-$scheme.deb"
+            dpkg-deb -f "${files[0]}"
+            dpkg-deb -c "${files[0]}"
+          done
+          (cd release && sha256sum *.deb > SHA256SUMS.txt)
+
+      - name: Publish device-untested prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create v3.0.0-beta.1 release/* --repo "$REPOSITORY" \
+            --target "$BUILD_SHA" --prerelease \
+            --title 'LockScreenBG 3.0.0 beta 1 — Rootless / RootHide' \
+            --notes "Six-scene dynamic wallpaper tweak. Rootless and RootHide only. Built from $BUILD_SHA in run $RUN_ID. iOS/iPadOS 15.0–17.3 is the compatibility target, not a claim of all-device testing. No device installation/runtime validation has been performed. Choose the package matching your jailbreak environment; do not install both."
