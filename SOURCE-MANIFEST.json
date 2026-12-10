@@ -1,7 +1,7 @@
 {
   ".github/workflows/build.yml": {
     "bytes": 2325,
-    "sha256": "5a9f3924ac102e7fbe094f505aa9aa50c7b9cd39294717ea100f2dd25237f592"
+    "sha256": "026c240092a1f8c75040833646b9b611e20e9c21ec4459a44add5254455dee25"
   },
   ".gitignore": {
     "bytes": 34,
