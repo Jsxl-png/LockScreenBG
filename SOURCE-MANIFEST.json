@@ -12,8 +12,8 @@
     "sha256": "c610f391ae28b3982279d99938e90ffdc91328bd709be2193b7d9add2a49c6e2"
   },
   "BUILD-STATUS.md": {
-    "bytes": 1679,
-    "sha256": "ca5ba950cecf84f10fd687708b81315a54ef60d2f8044fb7068c1a61ca4d7c9b"
+    "bytes": 2036,
+    "sha256": "e8a269dbfd32b08267c5c1615c653d4db462a2338c6900a7ce685ef68efb1a71"
   },
   "LockScreenBG.plist": {
     "bytes": 93,
@@ -24,8 +24,8 @@
     "sha256": "68c3be72f25e0a597f0e2c9c386b8e58c48b04f40b6df79a6ca813f235509a93"
   },
   "README.txt": {
-    "bytes": 2663,
-    "sha256": "b1fd5bbde4dffc5f884cf40c3ea6ea2ae4fb678b8d6e7eafef38d8adc4d74f45"
+    "bytes": 2917,
+    "sha256": "56492eaffff00cab65565d73d5ea823120d2d221b2e108b94b0a1db3efe9fa03"
   },
   "build-packages.sh": {
     "bytes": 2841,

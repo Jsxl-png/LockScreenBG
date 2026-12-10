@@ -13,7 +13,8 @@
 - Public source repository: https://github.com/Jsxl-png/LockScreenBG
 - Build run 48480906576 completed successfully for both Rootless and RootHide, including package generation and artifact upload, from commit `e5a7c8dfb067ecce1a26600c2e781c3576273bf3`.
 - Recovered source archives are checked against a per-file size and SHA-256 manifest. Earlier workspace ZIPs were incomplete despite passing ZIP CRC tests and are superseded.
-- The optional publish workflow verifies a successful build run before releasing its exact artifacts as a prerelease.
+- Prerelease published: https://github.com/Jsxl-png/LockScreenBG/releases/tag/v3.0.0-beta.1 — exact artifacts of successful run 48480906576.
+- Both downloaded `.deb` files match the release SHA-256 checksums. Runtime and preferences each contain arm64 + arm64e slices, iOS minimum 15.0, and LC_CODE_SIGNATURE payloads. Rootless uses `/var/jb/Library`; the RootHide scheme uses its expected package-root-relative `Library` layout and `iphoneos-arm64e` package architecture.
 
 ## Not completed
 
