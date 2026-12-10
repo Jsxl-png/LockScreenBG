@@ -1,8 +1,8 @@
-锁屏背景通知·合集 (LockScreenBG) 3.0.0 — 源码工程
+锁屏背景通知·合集 (LockScreenBG) 3.0.1 — 源码工程
 ==========================================================
 
 包名: com.saoqiang.lockscreenbg
-版本: 3.0.0
+版本: 3.0.1
 架构: Rootless + RootHide（arm64 + arm64e 双架构）
 适配目标: iOS/iPadOS 15.0–17.3（未完成全机型实测）
 
@@ -35,11 +35,10 @@
   也可使用 ./build-packages.sh rootless 或 roothide。
   GitHub Actions 会在 macOS runner 上分别构建两种包，产物为 Actions artifact。
 
-  Rootless / RootHide 均已在 GitHub Actions 完成实际编译、签名和打包。
-  构建记录：https://github.com/Jsxl-png/LockScreenBG/actions/runs/48480906576
-  测试版下载：https://github.com/Jsxl-png/LockScreenBG/releases/tag/v3.0.0-beta.1
-  两种包均已核对 SHA-256、安装目录、arm64/arm64e 切片和签名载荷。
-  尚未进行设备安装与运行验证；15.0–17.3 是适配目标，不代表全设备实测。
+  旧版 3.0.0 Rootless / RootHide 已在 GitHub Actions 编译并发布。
+  3.0.1 性能优化包正在等待新的 macOS CI 构建，成功后再提供下载。
+  本地对本版源码完成 Logos 预处理及 arm64/arm64e Objective-C++ 语法检查；尚未完成设备安装与运行验证。
+  15.0–17.3 是适配目标，不代表全设备实测。
 
 【安装】
   直接安装由 GitHub Actions 对应方案构建的 deb（Rootless 或 RootHide 环境）。

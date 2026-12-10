@@ -46,7 +46,7 @@ static NSString * const kFolder    = @"/var/mobile/Documents/桌面壁纸";
 static NSString * const kPrefsID   = @"com.wxk.lockscreenbg";
 static NSString *kPlistPath = nil; // 入口中解析；保留真实 mobile 偏好路径优先
 static NSString * const kDiagFile  = @"/var/mobile/Documents/桌面壁纸/diag.plist";
-static NSString * const kVersion   = @"3.0.0";
+static NSString * const kVersion   = @"3.0.1";
 static const char      *kChangedNotify = "com.wxk.lockscreenbg/changed";
 static const char      *kRebuildNotify = "com.wxk.lockscreenbg/rebuild";
 
@@ -426,44 +426,123 @@ static void LSBGRestoreAudioSession(void) {
 
 #pragma mark - 素材加载（视频 / GIF / 静态图）
 
-static UIImage *LSBGGIFImage(NSString *path) {
+static UIImage *LSBGGIFImage(NSString *path, BOOL (^cancelled)(void)) {
     @try {
         NSURL *url = [NSURL fileURLWithPath:path];
         CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
         if (!src) return nil;
+        if (cancelled && cancelled()) { CFRelease(src); return nil; }
         size_t n = CGImageSourceGetCount(src);
         if (n == 0) { CFRelease(src); return nil; }
         if (n == 1) {
-            CGImageRef cg = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+            NSDictionary *singleOptions = @{
+                (__bridge id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+                (__bridge id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+                (__bridge id)kCGImageSourceThumbnailMaxPixelSize: @960
+            };
+            if (cancelled && cancelled()) { CFRelease(src); return nil; }
+            CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)singleOptions);
             CFRelease(src);
-            return cg ? [UIImage imageWithCGImage:cg] : nil;
+            if (!cg) return nil;
+            UIImage *image = [UIImage imageWithCGImage:cg];
+            CGImageRelease(cg);
+            return image;
         }
+        NSDictionary *downsampleOptions = @{
+            (__bridge id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (__bridge id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (__bridge id)kCGImageSourceThumbnailMaxPixelSize: @384
+        };
         NSMutableArray<UIImage *> *frames = [NSMutableArray array];
         NSTimeInterval total = 0;
-        for (size_t i = 0; i < n; i++) {
-            CGImageRef cg = CGImageSourceCreateImageAtIndex(src, i, NULL);
+        size_t stride = MAX((size_t)1, (n + 47) / 48);
+        for (size_t i = 0; i < n; i += stride) {
+            if (cancelled && cancelled()) { CFRelease(src); return nil; }
+            CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, i, (__bridge CFDictionaryRef)downsampleOptions);
             if (!cg) continue;
             [frames addObject:[UIImage imageWithCGImage:cg]];
-            CFRelease(cg);
-            NSTimeInterval d = 0.1;
-            CFDictionaryRef props = CGImageSourceCopyPropertiesAtIndex(src, i, NULL);
-            if (props) {
-                CFDictionaryRef gifDict = (CFDictionaryRef)CFDictionaryGetValue(props, kCGImagePropertyGIFDictionary);
-                if (gifDict) {
-                    CFNumberRef num = (CFNumberRef)CFDictionaryGetValue(gifDict, kCGImagePropertyGIFDelayTime);
-                    if (num) {
+            CGImageRelease(cg);
+            NSTimeInterval segmentDuration = 0;
+            size_t end = MIN(n, i + stride);
+            for (size_t j = i; j < end; j++) {
+                if (cancelled && cancelled()) { CFRelease(src); return nil; }
+                NSTimeInterval delay = 0.1;
+                CFDictionaryRef props = CGImageSourceCopyPropertiesAtIndex(src, j, NULL);
+                if (props) {
+                    CFDictionaryRef gifDict = (CFDictionaryRef)CFDictionaryGetValue(props, kCGImagePropertyGIFDictionary);
+                    if (gifDict) {
+                        CFNumberRef num = (CFNumberRef)CFDictionaryGetValue(gifDict, kCGImagePropertyGIFDelayTime);
                         double dd = 0;
-                        if (CFNumberGetValue(num, kCFNumberDoubleType, &dd) && dd > 0.011) d = dd;
+                        if (num && CFNumberGetValue(num, kCFNumberDoubleType, &dd) && dd > 0.011) delay = dd;
                     }
+                    CFRelease(props);
                 }
-                CFRelease(props);
+                segmentDuration += delay;
             }
-            total += d;
+            total += segmentDuration;
         }
         CFRelease(src);
         if (!frames.count) return nil;
         return [UIImage animatedImageWithImages:frames duration:total];
     } @catch (NSException *e) { return nil; }
+}
+
+
+static UIImage *LSBGStillImageDownsampled(NSString *path, BOOL (^cancelled)(void)) {
+    if (cancelled && cancelled()) return nil;
+    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+    if (!source) return nil;
+    if (cancelled && cancelled()) { CFRelease(source); return nil; }
+    NSDictionary *options = @{
+        (__bridge id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (__bridge id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (__bridge id)kCGImageSourceThumbnailMaxPixelSize: @960
+    };
+    CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+    CFRelease(source);
+    if (!cg) return nil;
+    UIImage *image = [UIImage imageWithCGImage:cg];
+    CGImageRelease(cg);
+    return image;
+}
+
+static BOOL LSBGImageRequestCancelled(UIImageView *view, const void *key, id token) {
+    if (!view) return YES;
+    @synchronized(view) {
+        return objc_getAssociatedObject(view, key) != token;
+    }
+}
+
+static void LSBGSetImageAsync(UIImageView *imageView, NSString *path) {
+    if (!imageView || !path.length) return;
+    static const void *key = (const void *)"lsbg.async.image.request";
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
+        queue = dispatch_queue_create("com.wxk.lockscreenbg.image-decode", attr);
+    });
+    NSObject *token = [NSObject new];
+    @synchronized(imageView) {
+        objc_setAssociatedObject(imageView, key, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    __weak UIImageView *weakView = imageView;
+    BOOL (^cancelled)(void) = ^BOOL{
+        return LSBGImageRequestCancelled(weakView, key, token);
+    };
+    dispatch_async(queue, ^{
+        @autoreleasepool {
+            if (cancelled()) return;
+            UIImage *image = [path.pathExtension.lowercaseString isEqualToString:@"gif"]
+                ? LSBGGIFImage(path, cancelled) : LSBGStillImageDownsampled(path, cancelled);
+            if (!image || cancelled()) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIImageView *view = weakView;
+                if (!view || cancelled()) return;
+                view.image = image;
+            });
+        }
+    });
 }
 
 // 视频背景视图：AVPlayerLayer + 循环 + 声音/音量可控 + 可见性播放控制
@@ -536,6 +615,9 @@ static UIImage *LSBGGIFImage(NSString *path) {
     else { if (p.rate != 0.0) [p pause]; }
 }
 - (void)dealloc {
+    [self.player pause];
+    if ([self.layer isKindOfClass:[AVPlayerLayer class]])
+        ((AVPlayerLayer *)self.layer).player = nil;
     if (self.loopObserver) [[NSNotificationCenter defaultCenter] removeObserver:self.loopObserver];
 }
 @end
@@ -550,6 +632,10 @@ static UIImage *LSBGGIFImage(NSString *path) {
 @property (nonatomic, strong) AVPlayerItemVideoOutput *videoOutput;
 @property (nonatomic, strong) CADisplayLink *displayLink;
 @property (nonatomic, strong) CIContext *ciContext;
+@property (nonatomic, strong) dispatch_queue_t frameQueue;
+@property (nonatomic, assign) BOOL frameRenderInFlight;
+@property (nonatomic, assign) BOOL frameActive;
+@property (nonatomic, assign) uint64_t renderGeneration;
 @end
 
 @implementation LSBGLockFrameVideoView
@@ -564,15 +650,31 @@ static UIImage *LSBGGIFImage(NSString *path) {
         self.opaque = YES;
         self.userInteractionEnabled = NO;
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        _ciContext = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
+        _ciContext = [CIContext contextWithOptions:@{
+            kCIContextUseSoftwareRenderer: @NO,
+            kCIContextCacheIntermediates: @NO
+        }];
+        _frameQueue = dispatch_queue_create("com.wxk.lockscreenbg.frame-render", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
 - (void)loadMedia:(NSString *)path sound:(BOOL)sound volume:(float)volume {
+    self.frameActive = NO;
+    self.renderGeneration++;
     [self stopDisplay];
-    if (self.loopObserver) { [[NSNotificationCenter defaultCenter] removeObserver:self.loopObserver]; self.loopObserver = nil; }
+    if (self.loopObserver) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self.loopObserver];
+        self.loopObserver = nil;
+    }
+    [self.player pause];
+    [self.player replaceCurrentItemWithPlayerItem:nil];
+    self.player = nil;
+    self.videoOutput = nil;
+    self.layer.contents = nil;
 
-    NSDictionary *pxAttrs = @{(__bridge id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)};
+    // Bi-planar YUV avoids an unnecessary BGRA copy before Core Image conversion.
+    NSDictionary *pxAttrs = @{(__bridge id)kCVPixelBufferPixelFormatTypeKey:
+                                  @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)};
     AVPlayerItemVideoOutput *out = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:pxAttrs];
     self.videoOutput = out;
 
@@ -580,7 +682,7 @@ static UIImage *LSBGGIFImage(NSString *path) {
     [item addOutput:out];
     AVPlayer *p = [AVPlayer playerWithPlayerItem:item];
     self.soundOn = sound;
-    self.volume  = MIN(1.0f, MAX(0.0f, volume));
+    self.volume = MIN(1.0f, MAX(0.0f, volume));
     p.muted = !sound;
     p.volume = self.volume;
     p.actionAtItemEnd = AVPlayerActionAtItemEndNone;
@@ -593,13 +695,13 @@ static UIImage *LSBGGIFImage(NSString *path) {
         AVPlayerItem *it = (AVPlayerItem *)note.object;
         if (it) [it seekToTime:kCMTimeZero completionHandler:nil];
     }];
-    [p play];
+    [p play]; // Warm decoder immediately; off-screen prewarm pauses before creating a display link.
     [self startDisplay];
 }
 - (void)startDisplay {
-    if (self.displayLink) return;
+    if (self.displayLink || !self.frameActive) return;
     CADisplayLink *link = [CADisplayLink displayLinkWithTarget:self selector:@selector(drawFrame:)];
-    link.frameInterval = 2;   // ~30fps，省电
+    link.preferredFramesPerSecond = 20; // cap conversion work; AV decode remains hardware accelerated
     self.displayLink = link;
     [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
 }
@@ -608,20 +710,47 @@ static UIImage *LSBGGIFImage(NSString *path) {
 }
 - (void)drawFrame:(CADisplayLink *)link {
     AVPlayerItemVideoOutput *out = self.videoOutput;
-    if (!out || !self.player) return;
+    if (!self.frameActive || self.frameRenderInFlight || !out || !self.player) return;
     CMTime t = [out itemTimeForHostTime:CACurrentMediaTime()];
     if (![out hasNewPixelBufferForItemTime:t]) return;
     CVPixelBufferRef px = [out copyPixelBufferForItemTime:t itemTimeForDisplay:NULL];
     if (!px) return;
-    @autoreleasepool {
-        CIImage *ci = [CIImage imageWithCVPixelBuffer:px];
-        CGImageRef cg = [self.ciContext createCGImage:ci fromRect:ci.extent];
-        if (cg) {
-            self.layer.contents = (__bridge id)cg;
-            CGImageRelease(cg);
+
+    // Keep Core Image rendering off SpringBoard's main thread. A single in-flight
+    // frame drops stale work rather than building an unbounded render backlog.
+    self.frameRenderInFlight = YES;
+    uint64_t generation = self.renderGeneration;
+    CIContext *context = self.ciContext;
+    dispatch_queue_t queue = self.frameQueue;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(queue, ^{
+        UIImage *frameImage = nil;
+        @autoreleasepool {
+            CIImage *image = [CIImage imageWithCVPixelBuffer:px];
+            CGRect extent = image.extent;
+            CGFloat longest = MAX(CGRectGetWidth(extent), CGRectGetHeight(extent));
+            if (longest > 960.0) {
+                CGFloat scale = 960.0 / longest;
+                image = [image imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
+            }
+            CGImageRef cg = [context createCGImage:image fromRect:image.extent];
+            if (cg) {
+                frameImage = [UIImage imageWithCGImage:cg scale:1.0 orientation:UIImageOrientationUp];
+                CGImageRelease(cg);
+            }
         }
-    }
-    CVPixelBufferRelease(px);
+        CVPixelBufferRelease(px);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            self.frameRenderInFlight = NO;
+            if (!frameImage || !self.frameActive || generation != self.renderGeneration) return;
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            self.layer.contents = (__bridge id)frameImage.CGImage;
+            [CATransaction commit];
+        });
+    });
 }
 - (void)updateSound:(BOOL)sound volume:(float)volume {
     self.soundOn = sound;
@@ -633,15 +762,23 @@ static UIImage *LSBGGIFImage(NSString *path) {
     AVPlayer *p = self.player;
     if (!p) return;
     if (active) {
+        self.frameActive = YES;
         if (p.rate == 0.0) [p play];
         [self startDisplay];
     } else {
+        if (self.frameActive) self.renderGeneration++;
+        self.frameActive = NO;
         if (p.rate != 0.0) [p pause];
         [self stopDisplay];
     }
 }
 - (void)dealloc {
+    self.frameActive = NO;
+    self.renderGeneration++;
     [self stopDisplay];
+    [self.player pause];
+    [self.player replaceCurrentItemWithPlayerItem:nil];
+    self.layer.contents = nil;
     if (self.loopObserver) [[NSNotificationCenter defaultCenter] removeObserver:self.loopObserver];
 }
 @end
@@ -655,11 +792,7 @@ static UIView *LSBGMakeBackground(NSString *path, BOOL sound, float volume, CGFl
         [v loadMedia:path sound:sound volume:volume];
         bg = v;
     } else {
-        UIImage *img = nil;
-        if ([path.pathExtension.lowercaseString isEqualToString:@"gif"]) img = LSBGGIFImage(path);
-        else img = [UIImage imageWithContentsOfFile:path];
-        if (!img) return nil;
-        bg = [[UIImageView alloc] initWithImage:img];
+        bg = [[UIImageView alloc] initWithFrame:CGRectZero];
     }
     bg.contentMode = UIViewContentModeScaleAspectFill;
     bg.clipsToBounds = YES;
@@ -673,11 +806,31 @@ static UIView *LSBGMakeBackground(NSString *path, BOOL sound, float volume, CGFl
         dimv.userInteractionEnabled = NO;
         [bg addSubview:dimv];
     }
+    if ([bg isKindOfClass:[UIImageView class]]) LSBGSetImageAsync((UIImageView *)bg, path);
     return bg;
 }
 
-// 2.1.5：锁屏背景专用构造——视频走「帧渲染类」（普通 CALayer，z 可控，能被时间盖住），
-// 图片仍用 UIImageView（本来就是普通 layer，z 可控）。桌面/通知背景继续用 LSBGMakeBackground。
+// 2.1.5：锁屏背景专用构造——视频使用普通 CALayer 帧渲染层。
+static UIView *LSBGMakeLockBackground(NSString *path, BOOL sound, float volume) {
+    if (!path.length) return nil;
+    UIView *bg = nil;
+    if (LSBGIsVideoPath(path)) {
+        LSBGLockFrameVideoView *v = [[LSBGLockFrameVideoView alloc] initWithFrame:CGRectZero];
+        [v loadMedia:path sound:sound volume:volume];
+        bg = v;
+        LSBGDiagLine(@"锁屏视频=帧渲染模式(普通CALayer)");
+    } else {
+        bg = [[UIImageView alloc] initWithFrame:CGRectZero];
+    }
+    bg.contentMode = UIViewContentModeScaleAspectFill;
+    bg.clipsToBounds = YES;
+    bg.backgroundColor = [UIColor blackColor];
+    bg.userInteractionEnabled = NO;
+    bg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    if ([bg isKindOfClass:[UIImageView class]]) LSBGSetImageAsync((UIImageView *)bg, path);
+    return bg;
+}
+
 #pragma mark - 2.2.0 自绘锁屏时钟
 // 系统锁屏时间是 CALayerHost（独立合成层），本地 z/顺序/mask 都无法让它叠在素材之上
 // （2.1.2~2.1.7 六版已证）。故素材完整铺满，自绘一个仿系统样式的镂空描边时间。
@@ -776,29 +929,7 @@ static NSString *LSBGCNDay(NSInteger d) {
 }
 @end
 
-static UIView *LSBGMakeLockBackground(NSString *path, BOOL sound, float volume) {
-    if (!path.length) return nil;
-    UIView *bg = nil;
-    if (LSBGIsVideoPath(path)) {
-        LSBGLockFrameVideoView *v = [[LSBGLockFrameVideoView alloc] initWithFrame:CGRectZero];
-        [v loadMedia:path sound:sound volume:volume];
-        bg = v;
-        LSBGDiagLine(@"锁屏视频=帧渲染模式(普通CALayer)");
-    } else {
-        UIImage *img = nil;
-        if ([path.pathExtension.lowercaseString isEqualToString:@"gif"]) img = LSBGGIFImage(path);
-        else img = [UIImage imageWithContentsOfFile:path];
-        if (!img) return nil;
-        bg = [[UIImageView alloc] initWithImage:img];
-    }
-    bg.contentMode = UIViewContentModeScaleAspectFill;
-    bg.clipsToBounds = YES;
-    bg.backgroundColor = [UIColor blackColor];
-    bg.userInteractionEnabled = NO;
-    bg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    // 2.3.0：不再自绘时间——素材作为系统壁纸，原生镂空时间自然透出素材
-    return bg;
-}
+
 
 #pragma mark - 运行时安全挂钩（2.0.2 重写：影子钩，未自声明方法的类也能装）
 // 旧版 1.0.8（Logos/MSHookMessageEx）实证可钩：PLPlatterView /
@@ -1213,8 +1344,7 @@ static void LSBGApplyBg(UIView *target, NSString *path, LSBGLocation *loc,
     mv.layer.masksToBounds = YES;
     if ([mv isKindOfClass:[LSBGVideoView class]]) {
         BOOL visible = loc && loc->enabled && !gScreenBlanked && LSBGViewIsVisible(mv);
-        [(LSBGVideoView *)mv updateSound:(visible && loc->sound && gSessionOn)
-                                 volume:loc ? loc->volume : 0.5f];
+        [(LSBGVideoView *)mv updateSound:NO volume:loc ? loc->volume : 0.5f];
         [(LSBGVideoView *)mv setActive:visible];
     }
 }
@@ -1312,30 +1442,20 @@ static NSString *gLastCardStage = nil;
 
 static void LSBGRefreshCards(void) {
     @try {
-        id app = ((id(*)(Class, SEL))objc_msgSend)(objc_getClass("UIApplication"), @selector(sharedApplication));
-        NSArray *wins = [app respondsToSelector:@selector(windows)] ? [app windows] : nil;
-        __block NSInteger cards = 0, buttons = 0;
-        for (UIWindow *w in wins) {
-            LSBGWalkSubviews(w, ^(UIView *v) {
-                NSString *cn = NSStringFromClass(v.class);
-                if (gPlatterClass && [v isKindOfClass:gPlatterClass]) {
-                    LSBGApplyCard(v);
-                    cards++;
-                    return;
-                }
-                if ([cn isEqualToString:@"PLPlatterActionButton"]) { LSBGApplyActionButton(v, NO); buttons++; return; }
-                if (gOptBtnClass && [v isKindOfClass:gOptBtnClass]) { LSBGApplyActionButton(v, NO); buttons++; return; }
-                if (gClrBtnClass && [v isKindOfClass:gClrBtnClass]) { LSBGApplyActionButton(v, YES); buttons++; return; }
-                if (gPlatterBtnViewClass && [v isKindOfClass:gPlatterBtnViewClass]) { LSBGApplyCellActions(v); return; }
-                for (int i = 0; i < gCellClassCount; i++)
-                    if (gCellClasses[i] && [v isKindOfClass:gCellClasses[i]]) { LSBGApplyCellActions(v); cards++; return; }
-            });
+        // Cells are weakly tracked as their layout hooks run. Refresh only live
+        // notification hosts and their own action subtree instead of walking every
+        // SpringBoard window synchronously on the asset-selection path.
+        NSArray<UIView *> *tracked = gCells.allObjects;
+        NSInteger cards = 0;
+        for (UIView *cell in tracked) {
+            if (!cell.window || cell.hidden || cell.alpha <= 0.01) continue;
+            LSBGApplyCellActions(cell);
+            cards++;
         }
-        NSString *stage = [NSString stringWithFormat:@"cells=%ld buttons=%ld", (long)cards, (long)buttons];
+        NSString *stage = [NSString stringWithFormat:@"tracked=%ld", (long)cards];
         if (![stage isEqualToString:gLastCardStage]) {
             gLastCardStage = [stage copy];
             LSBGHB(@{@"cardStage": stage});
-            LSBGDiagLine([NSString stringWithFormat:@"刷新卡片 %@", stage]);
         }
     } @catch (NSException *e) {}
 }
@@ -2036,7 +2156,7 @@ static void LSBGApplyLock(BOOL locked) {
             LSBGHB(@{@"lockStage": [NSString stringWithFormat:@"mounted %@", path.lastPathComponent]});
             LSBGDiagLine([NSString stringWithFormat:@"锁屏整体背景 %@", path.lastPathComponent]);
         } else if ([gLockView isKindOfClass:[LSBGVideoView class]]) {
-            [(LSBGVideoView *)gLockView updateSound:(gLock.sound && gSessionOn && !gScreenBlanked) volume:gLock.volume];
+            [(LSBGVideoView *)gLockView updateSound:NO volume:gLock.volume];
         }
         // 2.0.2：不透明度直射
         if (fabs(gLockView.alpha - gLockOpacity) > 0.001) gLockView.alpha = gLockOpacity;
@@ -2360,12 +2480,10 @@ static void LSBGApplyHome(BOOL force) {
             if ([gWallView isKindOfClass:[LSBGVideoView class]]) {
                 [(LSBGVideoView *)gWallView loadMedia:path sound:NO volume:gHome.volume];
             } else {
-                UIImage *img = [path.pathExtension.lowercaseString isEqualToString:@"gif"] ? LSBGGIFImage(path)
-                            : [UIImage imageWithContentsOfFile:path];
-                if (img) [(UIImageView *)gWallView setImage:img];
+                LSBGSetImageAsync((UIImageView *)gWallView, path);
             }
         } else if ([gWallView isKindOfClass:[LSBGVideoView class]]) {
-            [(LSBGVideoView *)gWallView updateSound:gHome.sound volume:gHome.volume];
+            [(LSBGVideoView *)gWallView updateSound:NO volume:gHome.volume];
         }
 
         if (!CGRectEqualToRect(gWallView.frame, gWallWindow.bounds))
@@ -2373,7 +2491,7 @@ static void LSBGApplyHome(BOOL force) {
 
         if ([gWallView isKindOfClass:[LSBGVideoView class]]) {
             [(LSBGVideoView *)gWallView setActive:YES];   // 画面可见就播，关声音≠暂停
-            [(LSBGVideoView *)gWallView updateSound:(gHome.sound && audible) volume:gHome.volume];
+            [(LSBGVideoView *)gWallView updateSound:NO volume:gHome.volume];
         }
 
         gCurPath  = path;
@@ -2472,6 +2590,20 @@ static UIView *LSBGVisibleCCContainer(void) {
     } @catch (NSException *e) { return nil; }
 }
 
+static BOOL LSBGCCContainerOnScreen(UIView *container) {
+    if (!LSBGViewIsVisible(container) || !container.window) return NO;
+    @try {
+        CALayer *presentation = container.layer.presentationLayer;
+        CALayer *windowPresentation = container.window.layer.presentationLayer;
+        if (!presentation || !windowPresentation) return YES;
+        CGRect visibleRect = [presentation convertRect:presentation.bounds toLayer:windowPresentation];
+        CGRect windowBounds = container.window.bounds;
+        return !CGRectIsEmpty(CGRectIntersection(visibleRect, windowBounds));
+    } @catch (NSException *e) {
+        return LSBGViewIsVisible(container);
+    }
+}
+
 static void LSBGApplyControlCenter(void) {
     @try {
         NSString *path = (gMasterEnabled && gCC.enabled && !gScreenBlanked && LSBGControlCenterIsPresented()) ? LSBGLocationPath(&gCC) : nil;
@@ -2486,12 +2618,13 @@ static void LSBGApplyControlCenter(void) {
 
         NSTimeInterval now = [NSDate date].timeIntervalSince1970;
         UIView *container = gCCContainer;
-        if (!container || now - gCCLastScan >= 0.4 || !LSBGViewIsVisible(container)) {
+        BOOL shouldScan = container ? (now - gCCLastScan >= 0.5) : (now - gCCLastScan >= 0.35);
+        if (shouldScan) {
             gCCLastScan = now;
             container = LSBGVisibleCCContainer();
             gCCContainer = container;
         }
-        if (!container || !LSBGViewIsVisible(container)) {
+        if (!container || !LSBGCCContainerOnScreen(container)) {
             gCCVisible = NO;
             if ([gCCView isKindOfClass:[LSBGVideoView class]]) [(LSBGVideoView *)gCCView setActive:NO];
             if (gCCView.superview) [gCCView removeFromSuperview];
@@ -2517,7 +2650,7 @@ static void LSBGApplyControlCenter(void) {
         gCCVisible = LSBGViewIsVisible(gCCView);
         if ([gCCView isKindOfClass:[LSBGVideoView class]]) {
             [(LSBGVideoView *)gCCView setActive:gCCVisible];
-            [(LSBGVideoView *)gCCView updateSound:(gCCVisible && gCC.sound && gSessionOn) volume:gCC.volume];
+            [(LSBGVideoView *)gCCView updateSound:NO volume:gCC.volume];
         }
     } @catch (NSException *e) {
         gCCVisible = NO;
@@ -2527,35 +2660,61 @@ static void LSBGApplyControlCenter(void) {
 
 #pragma mark - 实际可见视频的统一音频协调（基于实际可见性）
 
+static __weak LSBGVideoView *gAudioOwnerView = nil;
+
+static LSBGLocation *LSBGNotificationLocation(LSBGVideoView *view);
+
 static void LSBGReconcileAudio(BOOL locked) {
     BOOL screenOn = !gScreenBlanked;
     BOOL lockVisible = screenOn && locked && gLock.enabled && LSBGLocationPath(&gLock) && LSBGViewIsVisible(gLockView);
     BOOL homeVisible = screenOn && !locked && gHome.enabled && LSBGLocationPath(&gHome) &&
                        gWallWindow && !gWallWindow.hidden && LSBGViewIsVisible(gWallView);
     BOOL ccVisible = screenOn && gCCVisible && gCC.enabled && LSBGLocationPath(&gCC) && LSBGViewIsVisible(gCCView);
-    BOOL wantAudio = (lockVisible && gLock.sound && gLock.volume > 0 && [gLockView isKindOfClass:[LSBGVideoView class]]) ||
-                     (homeVisible && gHome.sound && gHome.volume > 0 && [gWallView isKindOfClass:[LSBGVideoView class]]) ||
-                     (ccVisible && gCC.sound && gCC.volume > 0 && [gCCView isKindOfClass:[LSBGVideoView class]]);
-    // 弱引用现存通知视频，不读通知内容、不重新遍历全部窗口；横幅在解锁态也可出声。
-    for (LSBGVideoView *view in gNotificationVideos.allObjects) {
+
+    // Only one visible video may own the shared SpringBoard audio session. This
+    // prevents several notification cards from playing the same soundtrack out
+    // of phase. Priority is lock screen, Control Center, Home Screen, then cards.
+    LSBGVideoView *owner = nil;
+    if (lockVisible && gLock.sound && gLock.volume > 0 && [gLockView isKindOfClass:[LSBGVideoView class]])
+        owner = (LSBGVideoView *)gLockView;
+    else if (ccVisible && gCC.sound && gCC.volume > 0 && [gCCView isKindOfClass:[LSBGVideoView class]])
+        owner = (LSBGVideoView *)gCCView;
+    else if (homeVisible && gHome.sound && gHome.volume > 0 && [gWallView isKindOfClass:[LSBGVideoView class]])
+        owner = (LSBGVideoView *)gWallView;
+
+    NSArray *notificationViews = gNotificationVideos.allObjects;
+    LSBGVideoView *cardCandidate = nil;
+    LSBGVideoView *previousCardOwner = nil;
+    for (LSBGVideoView *view in notificationViews) {
         LSBGLocation *loc = LSBGNotificationLocation(view);
         BOOL visible = screenOn && loc && loc->enabled && LSBGLocationPath(loc) && LSBGViewIsVisible(view);
         [view setActive:visible];
-        if (visible && loc->sound && loc->volume > 0) wantAudio = YES;
+        if (!visible || !loc->sound || loc->volume <= 0) continue;
+        if (!cardCandidate) cardCandidate = view;
+        if (view == gAudioOwnerView) previousCardOwner = view;
     }
-    // 失败按原有 1s 节流重试；不再仅依赖开关边沿（中断结束也能恢复）。
-    if (wantAudio) LSBGRestoreAudioSession();
+    if (!owner) owner = previousCardOwner ?: cardCandidate;
+    LSBGVideoView *oldOwner = gAudioOwnerView;
+    if (oldOwner && oldOwner != owner) {
+        [oldOwner updateSound:NO volume:oldOwner.volume];
+        BOOL isSceneView = oldOwner == gLockView || oldOwner == gWallView || oldOwner == gCCView;
+        if (!isSceneView && ![notificationViews containsObject:oldOwner]) [oldOwner setActive:NO];
+    }
+    gAudioOwnerView = owner;
+
+    if (owner) LSBGRestoreAudioSession();
     else LSBGKillAudioSession();
+
     if ([gLockView isKindOfClass:[LSBGVideoView class]])
-        [(LSBGVideoView *)gLockView updateSound:(lockVisible && gLock.sound && gSessionOn) volume:gLock.volume];
+        [(LSBGVideoView *)gLockView updateSound:(gSessionOn && owner == (LSBGVideoView *)gLockView) volume:gLock.volume];
     if ([gWallView isKindOfClass:[LSBGVideoView class]])
-        [(LSBGVideoView *)gWallView updateSound:(homeVisible && gHome.sound && gSessionOn) volume:gHome.volume];
+        [(LSBGVideoView *)gWallView updateSound:(gSessionOn && owner == (LSBGVideoView *)gWallView) volume:gHome.volume];
     if ([gCCView isKindOfClass:[LSBGVideoView class]])
-        [(LSBGVideoView *)gCCView updateSound:(ccVisible && gCC.sound && gSessionOn) volume:gCC.volume];
-    for (LSBGVideoView *view in gNotificationVideos.allObjects) {
+        [(LSBGVideoView *)gCCView updateSound:(gSessionOn && owner == (LSBGVideoView *)gCCView) volume:gCC.volume];
+
+    for (LSBGVideoView *view in notificationViews) {
         LSBGLocation *loc = LSBGNotificationLocation(view);
-        BOOL audible = screenOn && loc && loc->enabled && loc->sound && gSessionOn && LSBGViewIsVisible(view);
-        [view updateSound:audible volume:loc ? loc->volume : 0.5f];
+        [view updateSound:(gSessionOn && owner == view) volume:loc ? loc->volume : 0.5f];
     }
 }
 
@@ -2809,6 +2968,8 @@ static void LSBGTick(void) {
         gTicks++;
         static NSTimeInterval lastHB = 0;
         NSTimeInterval now = [NSDate date].timeIntervalSince1970;
+        BOOL cfgChanged = gCfgSig && ![gCfgSig isEqualToString:gLastTickCfgSig];
+        if (cfgChanged) gLastTickCfgSig = [gCfgSig copy];
         BOOL force = (now - lastHB >= 5.0);
         if (force) {
             lastHB = now;
@@ -2830,32 +2991,44 @@ static void LSBGTick(void) {
         BOOL lockChanged = (locked != lastLocked);
         lastLocked = locked;
 
-        // ① 锁屏整体背景
-        LSBGApplyLock(locked);
+        // Heavy lock-host rediscovery is a fallback only; lifecycle/layout hooks
+        // and preference notifications apply changes immediately.
+        static NSTimeInterval lastLockApply = 0;
+        if (cfgChanged || lockChanged || now - lastLockApply >= 0.75) {
+            lastLockApply = now;
+            LSBGApplyLock(locked);
+        }
 
         // ①-diag 2.4.0：锁屏态 dump iOS 16.5 真实视图树（每 3s，写 diag.plist）
         if (locked) LSBGRunIOS16Diag();
 
-        // ② 消息卡片 + 按钮：配置变化 / 锁屏状态变化立即刷；否则每 1s 兜底刷一次
-        //   （锁屏通知、下拉通知中心、解锁横幅都会出现卡片，不区分锁屏状态）
-        BOOL cfgChanged = gCfgSig && ![gCfgSig isEqualToString:gLastTickCfgSig];
-        if (cfgChanged) gLastTickCfgSig = [gCfgSig copy];
-        if (cfgChanged || lockChanged || now - gLastCardWalk >= 1.0) {
+        // Layout hooks and direct preference notifications cover normal updates; this
+        // lower-frequency pass is only a fallback for system-created/reused cells.
+        if (cfgChanged || lockChanged || now - gLastCardWalk >= 2.0) {
             gLastCardWalk = now;
             LSBGRefreshCards();
         }
 
-        // ③ 桌面背景
-        LSBGApplyHome(force);
-        // ③a 控制中心背景：仅挂到当前可见、尺寸足够的运行时 CCUI 容器。
+        // Scene lifecycle and preference notifications apply immediately; keep the
+        // expensive Home visibility/window probe as a modest fallback.
+        static NSTimeInterval lastHomeApply = 0;
+        if (cfgChanged || lockChanged || now - lastHomeApply >= 0.6) {
+            lastHomeApply = now;
+            LSBGApplyHome(force);
+        }
+        // Control Center must be checked more often to tear down during dismissal.
         LSBGApplyControlCenter();
 
         // ③b 壁纸层级探针：即使被盖住也每 2s 刷一次（否则诊断里 wpL/hsL 永远是 0，没法排查）
         static NSTimeInterval lastProbe = 0;
         if (now - lastProbe >= 2.0) { lastProbe = now; LSBGProbeWallpaperLevel(NULL, NULL, NULL, NULL); }
 
-        // ④ 统一按实际可见视频协调声音，桌面不再关闭通知/锁屏的会话。
-        LSBGReconcileAudio(locked);
+        // Audio/visibility reconciliation is immediate on transitions and coalesced otherwise.
+        static NSTimeInterval lastAudioReconcile = 0;
+        if (cfgChanged || lockChanged || now - lastAudioReconcile >= 0.45) {
+            lastAudioReconcile = now;
+            LSBGReconcileAudio(locked);
+        }
 
         // ⑤ 钩子补装（类可能是懒加载的）
         static NSTimeInterval lastArm = 0;

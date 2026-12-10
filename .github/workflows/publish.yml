@@ -6,7 +6,6 @@ on:
       run_id:
         description: Successful Build tweak packages run ID
         required: true
-        default: "48480906576"
 
 permissions:
   contents: write
@@ -46,7 +45,7 @@ jobs:
           for scheme in rootless roothide; do
             mapfile -t files < <(find "dist/LockScreenBG-$scheme-packages" -name '*.deb' -type f)
             test "${#files[@]}" -eq 1
-            cp "${files[0]}" "release/LockScreenBG-3.0.0-$scheme.deb"
+            cp "${files[0]}" "release/LockScreenBG-3.0.1-$scheme.deb"
             dpkg-deb -f "${files[0]}"
             dpkg-deb -c "${files[0]}"
           done
@@ -56,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release create v3.0.0-beta.1 release/* --repo "$REPOSITORY" \
+          gh release create v3.0.1-beta.1 release/* --repo "$REPOSITORY" \
             --target "$BUILD_SHA" --prerelease \
-            --title 'LockScreenBG 3.0.0 beta 1 — Rootless / RootHide' \
-            --notes "Six-scene dynamic wallpaper tweak. Rootless and RootHide only. Built from $BUILD_SHA in run $RUN_ID. iOS/iPadOS 15.0–17.3 is the compatibility target, not a claim of all-device testing. No device installation/runtime validation has been performed. Choose the package matching your jailbreak environment; do not install both."
+            --title 'LockScreenBG 3.0.1 beta 1 — Rootless / RootHide' \
+            --notes "LockScreenBG 3.0.1 beta 1. Six-scene dynamic wallpaper tweak, Rootless and RootHide only. Includes asynchronous/downsampled image and GIF decoding, reduced lock-screen frame rendering workload, coalesced scene refresh, single-owner notification background audio, and faster Control Center teardown. Built from $BUILD_SHA in run $RUN_ID. iOS/iPadOS 15.0–17.3 is the compatibility target, not a claim of all-device testing. No device installation/runtime validation has been performed. Choose the package matching your jailbreak environment; do not install both."

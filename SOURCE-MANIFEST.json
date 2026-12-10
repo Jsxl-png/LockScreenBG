@@ -4,16 +4,16 @@
     "sha256": "026c240092a1f8c75040833646b9b611e20e9c21ec4459a44add5254455dee25"
   },
   ".github/workflows/publish.yml": {
-    "bytes": 2318,
-    "sha256": "e8c5721fc77c7442bec1add1e67133861a2ec2b3b4bf02bf77c3a9162366bae8"
+    "bytes": 2523,
+    "sha256": "1a1ed03bd7f0584ff9c83b1672630ce4a005b69dc86e492f49764acdcc2581a9"
   },
   ".gitignore": {
     "bytes": 34,
     "sha256": "c610f391ae28b3982279d99938e90ffdc91328bd709be2193b7d9add2a49c6e2"
   },
   "BUILD-STATUS.md": {
-    "bytes": 2036,
-    "sha256": "e8a269dbfd32b08267c5c1615c653d4db462a2338c6900a7ce685ef68efb1a71"
+    "bytes": 1686,
+    "sha256": "d6814969e82e37202aae002242d0a899c61a639a2e2bd452ee8e7d712b17b6ea"
   },
   "LockScreenBG.plist": {
     "bytes": 93,
@@ -21,11 +21,11 @@
   },
   "Makefile": {
     "bytes": 2612,
-    "sha256": "68c3be72f25e0a597f0e2c9c386b8e58c48b04f40b6df79a6ca813f235509a93"
+    "sha256": "b511df72525cb35b1cf601dd5b8ef5f07dfb71f82f2539be755918524da52e8d"
   },
   "README.txt": {
-    "bytes": 2917,
-    "sha256": "56492eaffff00cab65565d73d5ea823120d2d221b2e108b94b0a1db3efe9fa03"
+    "bytes": 2828,
+    "sha256": "60183fb1873e1e302e2b0fe3aaeea604d9d94007fa1182892842612dfd33df9a"
   },
   "build-packages.sh": {
     "bytes": 2841,
@@ -33,7 +33,7 @@
   },
   "layout/DEBIAN/control": {
     "bytes": 462,
-    "sha256": "42f067eeec00dba41ebf6c92c2065f06669b7ff29e40e8c5b6c462d0f9c1faf4"
+    "sha256": "ca1516fcfc1d4f48d700b07afcfe16b5524711a961f622ef08a30f661713f592"
   },
   "layout/DEBIAN/postinst": {
     "bytes": 379,
@@ -77,7 +77,7 @@
   },
   "prefs/Resources/Info.plist": {
     "bytes": 832,
-    "sha256": "93cfe29b602166c5db0889e52d1866b10ae5dcbebd703173f044710f073f11e8"
+    "sha256": "f8e628d7e3ffd1cfe8bf72c48cf5b0dd5343ff83b7c9697c870cd63016e50f80"
   },
   "prefs/Resources/anime_bg.png": {
     "bytes": 67155,
@@ -128,7 +128,7 @@
     "sha256": "c7df173dd6f7e301cb487af6b9d1a8e51184637e7081245d10139636d37c1968"
   },
   "src/Tweak.xm": {
-    "bytes": 154646,
-    "sha256": "ec80e90fa877b7c9c2acd683d949fa58fe0312c3a58bfbe9aaa3debfd3563f90"
+    "bytes": 161681,
+    "sha256": "1154d1c17a4faa70c619ef3717bd43e92f82e4bb8a8dd35adce0c09545aeffbd"
   }
 }
