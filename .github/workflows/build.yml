@@ -1,0 +1,81 @@
+name: Build tweak packages
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.scheme }} package
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme:
+          - rootless
+          - roothide
+    env:
+      PACKAGE_SCHEME: ${{ matrix.scheme }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Theos and iOS SDK
+        shell: bash
+        env:
+          THEOS: ${{ runner.temp }}/theos-${{ matrix.scheme }}
+          NONINTERACTIVE: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$PACKAGE_SCHEME" in
+            rootless)
+              theos_repository="https://github.com/theos/theos.git"
+              ;;
+            roothide)
+              theos_repository="https://github.com/roothide/theos.git"
+              ;;
+            *)
+              echo "Unsupported package scheme: $PACKAGE_SCHEME" >&2
+              exit 2
+              ;;
+          esac
+
+          # Full Xcode is required; the CLI-tools-only SDK is insufficient.
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+          # Use the official Darwin install steps without the generic
+          # installer's implicit latest SDK / tvOS downloads or prompts.
+          command -v brew
+          brew install ldid xz </dev/null
+          git clone --recursive --depth 1 "$theos_repository" "$THEOS"
+          # install-sdk accepts an SDK name, not --sdk/--noninteractive flags.
+          bash "$THEOS/bin/install-sdk" iPhoneOS16.5 </dev/null
+          test -f "$THEOS/makefiles/common.mk"
+          command -v ldid
+          test -f "$THEOS/sdks/iPhoneOS16.5.sdk/SDKSettings.plist"
+          printf 'THEOS=%s\n' "$THEOS" >> "$GITHUB_ENV"
+
+      - name: Build package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh ./build-packages.sh "$PACKAGE_SCHEME"
+
+      - name: Upload ${{ matrix.scheme }} package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LockScreenBG-${{ matrix.scheme }}-packages
+          path: packages/*.deb
+          if-no-files-found: error
+          retention-days: 14

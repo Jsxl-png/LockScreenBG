@@ -1,0 +1,130 @@
+{
+  ".github/workflows/build.yml": {
+    "bytes": 2325,
+    "sha256": "5a9f3924ac102e7fbe094f505aa9aa50c7b9cd39294717ea100f2dd25237f592"
+  },
+  ".gitignore": {
+    "bytes": 34,
+    "sha256": "c610f391ae28b3982279d99938e90ffdc91328bd709be2193b7d9add2a49c6e2"
+  },
+  "BUILD-STATUS.md": {
+    "bytes": 1464,
+    "sha256": "346a66f59e0e7b593d4db185d37d689eea457ab27c5b1b2dceb8072b3dfefeb8"
+  },
+  "LockScreenBG.plist": {
+    "bytes": 93,
+    "sha256": "86345479d62d39c2b9fc6f879bbed191913b153deefa1aa486ca1e19c8664304"
+  },
+  "Makefile": {
+    "bytes": 2612,
+    "sha256": "68c3be72f25e0a597f0e2c9c386b8e58c48b04f40b6df79a6ca813f235509a93"
+  },
+  "README.txt": {
+    "bytes": 2663,
+    "sha256": "b1fd5bbde4dffc5f884cf40c3ea6ea2ae4fb678b8d6e7eafef38d8adc4d74f45"
+  },
+  "build-packages.sh": {
+    "bytes": 2841,
+    "sha256": "9652a9b125d0c9463f95a65291fb465a5f76c2631ca293653d9ad46e4125950c"
+  },
+  "layout/DEBIAN/control": {
+    "bytes": 462,
+    "sha256": "42f067eeec00dba41ebf6c92c2065f06669b7ff29e40e8c5b6c462d0f9c1faf4"
+  },
+  "layout/DEBIAN/postinst": {
+    "bytes": 379,
+    "sha256": "37c7b62fa756f97ddbee865255bc441766e05e46237d99730f1b9f8226a2c498"
+  },
+  "layout/Library/PreferenceLoader/Preferences/LockScreenBGPrefs.plist": {
+    "bytes": 529,
+    "sha256": "283ebfe5de4347a3d967aa6e1f3b9338fcc05c0df40233df4d346eceff439c95"
+  },
+  "prefs/LSBGCommon.h": {
+    "bytes": 3193,
+    "sha256": "862209cb0bae3601a6ece5d706266b8975cbad99efc10d4cb340c447e8eb2b68"
+  },
+  "prefs/LSBGCommon.m": {
+    "bytes": 32418,
+    "sha256": "59b9525d9f05ca8285b918764df0211ef0f9838809e4fdeca2de8e666e18b572"
+  },
+  "prefs/LSBGDiagnosticController.m": {
+    "bytes": 15287,
+    "sha256": "2bb43e36a32b708275625961f4ae629ae9a24c653f3ce6a4c95710e346779694"
+  },
+  "prefs/LSBGMaterialsController.m": {
+    "bytes": 13367,
+    "sha256": "956763e100bef1d286716adcf989072907f4799f166a35a76fdf7669051b5385"
+  },
+  "prefs/LSBGPickerController.h": {
+    "bytes": 365,
+    "sha256": "0718f1d4ed219847bd5f607d9d3728fbf4e0b3c6f91499a8a738de2ff9023faf"
+  },
+  "prefs/LSBGPickerController.m": {
+    "bytes": 15723,
+    "sha256": "042e73260d9e87b26b47071df42d8b35eeb058cd7782fc281ae563c616dac1c0"
+  },
+  "prefs/LSBGRootListController.m": {
+    "bytes": 12167,
+    "sha256": "9b11b88a25977ca6f69265eeb868c428d6863fbb78303b94d306b28cc6745658"
+  },
+  "prefs/Makefile": {
+    "bytes": 565,
+    "sha256": "00e58c4e6e00ad57bec2689cd86b0acb6f8140b7aa7eb86d16833543a6e60bc0"
+  },
+  "prefs/Resources/Info.plist": {
+    "bytes": 832,
+    "sha256": "93cfe29b602166c5db0889e52d1866b10ae5dcbebd703173f044710f073f11e8"
+  },
+  "prefs/Resources/anime_bg.png": {
+    "bytes": 67155,
+    "sha256": "5774a11f65fa4aa9f14659f1a09f04c6581a418c6e5d51e70b18822cc0f36563"
+  },
+  "prefs/Resources/dino.png": {
+    "bytes": 110633,
+    "sha256": "d48b7536a922266b35fc6fa5422c3794204d4f727258203de4eaf39b7b86857e"
+  },
+  "prefs/Resources/ic_clr.png": {
+    "bytes": 2953,
+    "sha256": "3f8ac8fd42f12452ae131a306099e35ed84b13a726e18cf982691ba530cfb852"
+  },
+  "prefs/Resources/ic_home.png": {
+    "bytes": 1838,
+    "sha256": "b47722e7bc88f7c5f4deae3d9cacfc0d70abf7e897e4e628eddd959c6155ac94"
+  },
+  "prefs/Resources/ic_lock.png": {
+    "bytes": 2387,
+    "sha256": "22a00deabc7469b2b5b978c0d5c863b934aeb8a68891d1d23ed34a391e5993a6"
+  },
+  "prefs/Resources/ic_msg.png": {
+    "bytes": 3870,
+    "sha256": "745f830d9ba51117f447b52c989fd0b2f1ca58365f68ab8613ea95ba910e281b"
+  },
+  "prefs/Resources/ic_opt.png": {
+    "bytes": 3196,
+    "sha256": "a21eda179aace18b8b291359a7b1b4490191c0c68063ffaf41d4686b3fed8270"
+  },
+  "prefs/Resources/ic_tools.png": {
+    "bytes": 1497,
+    "sha256": "6a6cb04af8423886c3fbcd2f30c7364ca08a9dcd6e1713107f382b015dd05b07"
+  },
+  "prefs/Resources/icon.png": {
+    "bytes": 2617,
+    "sha256": "da07654d08ff0174c0aaf12dcc4a3b5fcc99b2827edf38a9f6fc6c475aa8493b"
+  },
+  "prefs/Resources/icon@2x.png": {
+    "bytes": 9139,
+    "sha256": "9dfad259306adfc8841fb4cfd74d227e1207ce057880299141499eda4c0b0ec8"
+  },
+  "prefs/Resources/icon@3x.png": {
+    "bytes": 19127,
+    "sha256": "724dff16d7a8469b660dfb480e997c92d8e1beb83c6bf631daeffe12b529a366"
+  },
+  "src/LSBGShared.h": {
+    "bytes": 2984,
+    "sha256": "c7df173dd6f7e301cb487af6b9d1a8e51184637e7081245d10139636d37c1968"
+  },
+  "src/Tweak.xm": {
+    "bytes": 154646,
+    "sha256": "ec80e90fa877b7c9c2acd683d949fa58fe0312c3a58bfbe9aaa3debfd3563f90"
+  }
+}

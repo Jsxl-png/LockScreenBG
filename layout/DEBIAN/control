@@ -1,0 +1,11 @@
+Package: com.saoqiang.lockscreenbg
+Name: 鹏鸿动态壁纸
+Version: 3.0.0
+Architecture: iphoneos-arm64
+Maintainer: Jsxl-png
+Author: Jsxl-png
+Section: Tweaks
+Depends: mobilesubstrate | ellekit, preferenceloader, firmware (>= 15.0)
+Replaces: com.wxk.lockscreenbg, com.hchdjej.lsmv, com.hchdjej.lnb
+Conflicts: com.wxk.lockscreenbg, com.hchdjej.lsmv, com.hchdjej.lnb
+Description: Lock screen and system background video plugin for rootless and roothide jailbreaks.

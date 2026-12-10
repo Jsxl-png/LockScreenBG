@@ -1,0 +1,12 @@
+#!/bin/sh
+# Post-install hook for rootless and roothide package schemes only.
+set -e
+
+BASE="/var/mobile/Documents/桌面壁纸"
+mkdir -p "$BASE/素材库"
+chmod 755 "$BASE" "$BASE/素材库" 2>/dev/null || true
+
+# Reload Settings' preference bundle cache and SpringBoard's injected tweak.
+killall Preferences 2>/dev/null || true
+killall -9 SpringBoard 2>/dev/null || true
+exit 0
